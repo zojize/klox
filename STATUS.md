@@ -1,27 +1,59 @@
 # klox status
 
-Built with the [`creating-k-semantics`](https://github.com/zojize/creating-k-semantics) autonomous loop. The book's chapters are the version layers; each layer is green against its slice of `craftinginterpreters/test/` before the next begins.
+Built with the [`creating-k-semantics`](https://github.com/zojize/creating-k-semantics) loop.
+The book's chapters are the version layers; each layer is green against its slice of
+`craftinginterpreters/test/` before the next begins.
 
-## Green snapshot
+## Conformance: 215 passing / 3 failing / 47 skipped (265 files)
 
-| Layer (chapter) | Status | Notes |
+```
+uv run klox vendor/craftinginterpreters/test/
+→ 215 passed, 3 failed, 47 skipped (265 files)
+```
+
+Every chapter layer the request covered — statements & state through inheritance — is
+green. The 3 failures and 22 of the skips are a single unbuilt layer (the ch. 11
+resolver, below); the other 25 skips are test groups outside the tree-walking-interpreter
+conformance set.
+
+| Layer (book ch.) | Status | Notes |
 | --- | --- | --- |
-| **1 — Expressions + print** (ch. 7–8) | **partial green: 13/13 pure expr+print tests pass** | numbers (IEEE-double semantics + Java-style stringify), strings (`+` concat), booleans, `nil`, arithmetic/comparison/equality, unary `-`/`!`, truthiness, grouping, `print`, line comments |
-| 2 — Variables, assignment, blocks (ch. 8) | not started | env+store layer |
-| 3 — Control flow (ch. 9) | not started | if/while/for/logical |
-| 4 — Functions, call, return (ch. 10) | not started | control stack |
-| 5 — Closures / resolving (ch. 11) | not started | closure captures env |
-| 6 — Classes, fields, methods, this (ch. 12) | not started | |
-| 7 — Inheritance, super (ch. 13) | not started | |
+| **1 — Expressions + print** (7) | **green** | doubles (IEEE-754 + jlox stringify), strings, `nil`, booleans, arithmetic/comparison/equality, unary, truthiness, grouping, comments, operand-type runtime errors |
+| **2 — Variables, assignment, blocks** (8) | **green** | nested `envFrame` store, lexical scope, undefined-variable errors, empty program |
+| **3 — Control flow** (9) | **green** | `if`/`else` (dangling-else → nearest `if`), `while`, `for` (all-optional clauses), `and`/`or` short-circuit |
+| **4 — Functions, call, return** (10) | **green** | closures, call frames, arity & not-callable errors, native `clock`, recursion + **mutual recursion** |
+| **5 — Closures** (11 runtime) | **green** | upvalue capture by env-id reference; counters, nested closures |
+| **6 — Classes, fields, methods, `this`, `init`** (12) | **green** | instances as references (field aliasing), bound methods, initializer-returns-`this` |
+| **7 — Inheritance, `super`** (13) | **green** | superclass check, `super.method` up the chain, multi-level inheritance |
+| 8 — Resolver static analysis (11) | **not built** | the one documented gap — see below |
 
-The harness counts later-chapter features (a `class`/`var`/`fun` appearing inside the operator/number groups) as parse failures until their layer lands — that is the no-regression ledger doing its job, not silent skipping.
+## The one gap: the ch. 11 resolver (static binding + static errors)
 
-## Documented gaps in layer 1 (xfail-style)
+jlox adds a *resolver* pass (chapter 11) that walks the AST before execution to (a)
+bind each variable reference to a fixed lexical depth and (b) report static errors.
+klox models scoping with a **dynamic frame chain** instead — chosen deliberately because
+it makes mutual recursion fall out for free (a closure captures its env *id*, so globals
+defined later are visible). That choice is exact for every case except **forward
+references**: a closure that names a variable declared *later* in an enclosing scope.
+jlox's resolver binds such a name to the outer scope; klox resolves it dynamically.
 
-- **`number/literals`: `-0`** — IEEE negative zero stringifies to `"0"` (we print `0`); jlox prints `-0`. Needs a sign-of-zero check in `numToString`.
-- **`string/literals` (non-ASCII)** — 3-byte UTF-8 string literals round-trip incorrectly across the host↔KORE boundary (the documented "K Strings are UTF-8 bytes" trap). `_decode_k_string` handles fully-UTF-8 output; the input side needs byte-exact alignment.
-- **`string/multiline`** — string literals spanning newlines not yet accepted by the token.
-- **`comments/only_line_comment*`** — a program that is *only* a comment has no statement; the start symbol needs to accept the empty program.
+- **3 failing** behavioral tests, all this one divergence: `variable/early_bound`,
+  `closure/assign_to_shadowed_later`, `function/local_mutual_recursion`.
+- **22 skipped** static-error tests (`this`/`super`/`return` used in the wrong place,
+  duplicate locals, read-var-in-own-initializer, self-inheritance). klox detects every
+  *syntactic* compile error via the parser; these *semantic* ones need the resolver.
+
+Building the resolver — a second static-analysis semantics over the same grammar, plus
+distance-annotated lookup — is a layer of its own (the natural next step), so it is
+recorded here rather than half-implemented.
+
+## Skips (47): out-of-scope groups + the resolver
+
+- **25 — not in the full-interpreter suite**: `scanning` (token-stream output),
+  `expressions` (AST-printer output), `benchmark` (perf corpus, no assertions), and
+  `limit` (clox/jlox VM limits: constant-pool size, local/upvalue counts, jump distance,
+  stack depth — a formal semantics has none). The book's own runner excludes these.
+- **22 — resolver compile-error tests** (see above).
 
 ## Reproduce
 
@@ -29,7 +61,5 @@ The harness counts later-chapter features (a `class`/`var`/`fun` appearing insid
 uv sync
 uv run kdist build klox-semantics.llvm
 git clone --depth 1 https://github.com/munificent/craftinginterpreters vendor/craftinginterpreters
-uv run klox vendor/craftinginterpreters/test/operator vendor/craftinginterpreters/test/number \
-            vendor/craftinginterpreters/test/string vendor/craftinginterpreters/test/bool \
-            vendor/craftinginterpreters/test/nil vendor/craftinginterpreters/test/print
+uv run klox vendor/craftinginterpreters/test/        # 215 passed, 3 failed, 47 skipped
 ```

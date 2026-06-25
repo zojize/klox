@@ -25,15 +25,17 @@ class LoxParseError(Exception):
 class RunResult:
     stdout: str
     parse_error: str | None = None
+    runtime_error: str | None = None
+    timed_out: bool = False
 
 
 def _llvm_dir() -> Path:
-    env = getenv('KLOX_LLVM_DIR')
+    env = getenv("KLOX_LLVM_DIR")
     if env:
         return Path(env)
     from pyk.kdist import kdist  # pyright: ignore[reportPrivateImportUsage]
 
-    return kdist.get('klox-semantics.llvm')
+    return kdist.get("klox-semantics.llvm")
 
 
 class KLox:
@@ -47,33 +49,54 @@ class KLox:
         from pyk.kore.parser import KoreParser
         from pyk.utils import run_process_2
 
-        parser = self.llvm_dir / 'parser_PGM'
+        parser = self.llvm_dir / "parser_PGM"
         try:
-            kore_text = run_process_2([str(parser), '/dev/stdin'], input=src).stdout
+            kore_text = run_process_2([str(parser), "/dev/stdin"], input=src).stdout
         except CalledProcessError as err:
-            raise LoxParseError(err.stderr or err.stdout or 'parse error') from err
+            raise LoxParseError(err.stderr or err.stdout or "parse error") from err
         return KoreParser(kore_text).pattern()
 
-    def run(self, src: str) -> RunResult:
+    def run(self, src: str, timeout: float = 15.0) -> RunResult:
+        import subprocess
+
+        from pyk.kore.parser import KoreParser
         from pyk.kore.prelude import SORT_K_ITEM, inj, top_cell_initializer
         from pyk.kore.syntax import SortApp
-        from pyk.ktool.krun import llvm_interpret
 
         try:
             pgm = self.parse(src)
         except LoxParseError as err:
-            return RunResult(stdout='', parse_error=str(err))
+            return RunResult(stdout="", parse_error=str(err))
 
-        init = top_cell_initializer({'$PGM': inj(SortApp('SortStmt'), SORT_K_ITEM, pgm)})
-        final = llvm_interpret(self.llvm_dir, init)
-        return RunResult(stdout=_decode_k_string(_cell_string(final, 'output')))
+        init = top_cell_initializer(
+            {"$PGM": inj(SortApp("SortStmts"), SORT_K_ITEM, pgm)}
+        )
+        # Run the kompiled LLVM interpreter directly (the same binary llvm_interpret uses),
+        # with a wall-clock timeout so a runaway program can't hang the whole suite.
+        interp = self.llvm_dir / "interpreter"
+        try:
+            proc = subprocess.run(
+                [str(interp), "/dev/stdin", "-1", "/dev/stdout"],
+                input=init.text,
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+            )
+        except subprocess.TimeoutExpired:
+            return RunResult(stdout="", timed_out=True)
+        final = KoreParser(proc.stdout).pattern()
+        rerror = _decode_k_string(_cell_string(final, "rerror"))
+        return RunResult(
+            stdout=_decode_k_string(_cell_string(final, "output")),
+            runtime_error=rerror or None,
+        )
 
 
 def _decode_k_string(s: str) -> str:
     """K Strings are UTF-8 byte sequences; pyk surfaces them as a Latin-1 view.
     Round-trip back to real Unicode (the documented host<->KORE byte trap)."""
     try:
-        return s.encode('latin-1').decode('utf-8')
+        return s.encode("latin-1").decode("utf-8")
     except (UnicodeEncodeError, UnicodeDecodeError):
         return s
 
@@ -94,4 +117,4 @@ def _cell_string(pattern: Pattern, name: str) -> str:
                     return found
         return None
 
-    return walk(pattern) or ''
+    return walk(pattern) or ""

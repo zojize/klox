@@ -16,11 +16,17 @@ if TYPE_CHECKING:
 class SourceTarget(Target):
     SRC_DIR: Final = Path(__file__).parent
 
-    def build(self, output_dir: Path, deps: dict[str, Path], args: dict[str, Any], verbose: bool) -> None:
-        shutil.copytree(self.SRC_DIR / 'lox-semantics', output_dir / 'lox-semantics')
+    def build(
+        self,
+        output_dir: Path,
+        deps: dict[str, Path],
+        args: dict[str, Any],
+        verbose: bool,
+    ) -> None:
+        shutil.copytree(self.SRC_DIR / "lox-semantics", output_dir / "lox-semantics")
 
     def source(self) -> tuple[Path, ...]:
-        return (self.SRC_DIR / 'lox-semantics',)
+        return (self.SRC_DIR / "lox-semantics",)
 
 
 class KompileTarget(Target):
@@ -29,27 +35,33 @@ class KompileTarget(Target):
     def __init__(self, kompile_args: Callable[[Path], Mapping[str, Any]]):
         self._kompile_args = kompile_args
 
-    def build(self, output_dir: Path, deps: dict[str, Path], args: dict[str, Any], verbose: bool) -> None:
-        kompile_args = self._kompile_args(deps['klox-semantics.source'])
+    def build(
+        self,
+        output_dir: Path,
+        deps: dict[str, Path],
+        args: dict[str, Any],
+        verbose: bool,
+    ) -> None:
+        kompile_args = self._kompile_args(deps["klox-semantics.source"])
         kompile(output_dir=output_dir, verbose=verbose, **kompile_args)
 
     def context(self) -> dict[str, str]:
-        return {'k-version': k_version().text}
+        return {"k-version": k_version().text}
 
     def deps(self) -> tuple[str, ...]:
-        return ('klox-semantics.source',)
+        return ("klox-semantics.source",)
 
 
 __TARGETS__: Final = {
-    'source': SourceTarget(),
-    'llvm': KompileTarget(
+    "source": SourceTarget(),
+    "llvm": KompileTarget(
         lambda src_dir: {
-            'backend': PykBackend.LLVM,
-            'main_file': src_dir / 'lox-semantics/lox.k',
-            'syntax_module': 'LOX-SYNTAX',
-            'warnings_to_errors': True,
-            'gen_glr_bison_parser': True,
-            'opt_level': 3,
+            "backend": PykBackend.LLVM,
+            "main_file": src_dir / "lox-semantics/lox.k",
+            "syntax_module": "LOX-SYNTAX",
+            "warnings_to_errors": True,
+            "gen_glr_bison_parser": True,
+            "opt_level": 3,
         },
     ),
 }
