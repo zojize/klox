@@ -59,7 +59,11 @@ the `<store>` at a fresh location, so field mutation is shared across aliases
 Lox has one number type: IEEE-754 double (jlox uses Java `Double`). K `Int` literals
 from the lexer promote via `Int2Float(I, 53, 11)`. Stringify mirrors jlox
 `stringify` / Java `Double.toString` (integer-valued doubles drop the `.0`), with a K
-formatter reflowing K's scientific rendering into Java's decimal style.
+formatter reflowing K's scientific rendering into Java's decimal style — within the
+`[1e-3, 1e7)` magnitude window the suite exercises; outside it, Java switches to
+scientific notation and klox does not (see [STATUS.md](STATUS.md) "Known divergences").
+Equality on numbers is K's IEEE `==Float`, which differs from Java `Double.equals` on
+`NaN` and `-0.0` — also noted there.
 
 ## Runtime errors
 

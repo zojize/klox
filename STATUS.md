@@ -6,7 +6,7 @@ The book's chapters are the version layers; each layer is green against its slic
 
 ## Conformance: 215 passing / 3 failing / 47 skipped (265 files)
 
-```
+```text
 uv run klox vendor/craftinginterpreters/test/
 → 215 passed, 3 failed, 47 skipped (265 files)
 ```
@@ -46,6 +46,22 @@ jlox's resolver binds such a name to the outer scope; klox resolves it dynamical
 Building the resolver — a second static-analysis semantics over the same grammar, plus
 distance-annotated lookup — is a layer of its own (the natural next step), so it is
 recorded here rather than half-implemented.
+
+## Known divergences from jlox (all suite-invisible or clox-aligned)
+
+These are *faithfulness* notes, surfaced by an anti-overfitting review, where K's general
+IEEE/number semantics differ from jlox's Java-specific behavior. None changes a passing
+test; they are recorded so the "mirrors jlox" claims stay precise.
+
+- **`NaN == NaN`** — klox uses IEEE `==Float` → `false` (and `nan != nan` → `true`).
+  jlox uses Java `Double.equals` → `true`. The suite's `number/nan_equality` test encodes
+  the IEEE/clox answer, so **klox passes it and jlox would fail its own suite here.**
+- **`-0.0 == 0.0`** — klox (IEEE) → `true`; jlox (Java `Double.equals`) → `false`. Untested
+  by the suite (which only exercises `-0` under `<`/`<=`, where both agree).
+- **Number stringify range** — klox always prints plain decimal; jlox delegates to Java
+  `Double.toString`, which switches to scientific notation outside `[1e-3, 1e7)`
+  (`1.0E-4`, `1.0E21`). Every numeric output in the suite is inside that window, so this
+  slice of `Double.toString` is unexercised and unmodeled.
 
 ## Skips (47): out-of-scope groups + the resolver
 

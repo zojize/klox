@@ -437,7 +437,10 @@ module LOX
   rule F1:Float >= F2:Float => F1 >=Float F2
   rule _:Val    >= _:Val    => raise("Operands must be numbers.")  [owise]
 
-  // ===== equality (type-strict, like jlox isEqual) =====
+  // ===== equality (type-strict, jlox isEqual) =====
+  // Numbers use K's IEEE ==Float (so NaN != NaN, -0.0 == 0.0); jlox uses Java
+  // Double.equals (NaN == NaN, -0.0 != 0.0). The suite's nan_equality test encodes the
+  // IEEE/clox behavior, so this matches the oracle suite. See STATUS.md "Known divergences".
   rule V1:Val == V2:Val => isEqual(V1, V2)
   rule V1:Val != V2:Val => notBool isEqual(V1, V2)
 
